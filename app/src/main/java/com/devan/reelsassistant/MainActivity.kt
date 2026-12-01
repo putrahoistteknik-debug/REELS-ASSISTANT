@@ -22,6 +22,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Paksa Auto Like OFF sampai deteksi status tervalidasi.
+        prefs.edit().putBoolean("auto_like_enabled", false).apply()
 
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -84,13 +86,9 @@ class MainActivity : Activity() {
             }
 
         autoLikeSwitch = Switch(this).apply {
-            text = "AUTO LIKE"
-            isChecked = prefs.getBoolean("auto_like_enabled", false)
-            setOnCheckedChangeListener { _, enabled ->
-                prefs.edit()
-                    .putBoolean("auto_like_enabled", enabled)
-                    .apply()
-            }
+            text = "AUTO LIKE (NONAKTIF - VERIFIKASI)"
+            isChecked = false
+            isEnabled = false
         }
 
         counter = TextView(this).apply {

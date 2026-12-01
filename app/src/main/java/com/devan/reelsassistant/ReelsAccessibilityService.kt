@@ -7,7 +7,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityNodeInfo
 
 class ReelsAccessibilityService : AccessibilityService() {
 
@@ -19,7 +18,6 @@ class ReelsAccessibilityService : AccessibilityService() {
 
     private var nextScrollAt = 0L
     private var gestureRunning = false
-    private var likedCurrentReel = false
 
     private val engine = object : Runnable {
         override fun run() {
@@ -94,7 +92,6 @@ class ReelsAccessibilityService : AccessibilityService() {
                 gestureDescription: GestureDescription?
             ) {
                 gestureRunning = false
-                likedCurrentReel = false
                 prefs.edit().putInt(
                     "count",
                     prefs.getInt("count", 0) + 1
@@ -120,87 +117,17 @@ class ReelsAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.packageName?.toString() != "com.instagram.android") return
-        if (!prefs.getBoolean("running", false)) return
-        if (!prefs.getBoolean("auto_like_enabled", false)) return
-        if (likedCurrentReel) return
-
-        val root = rootInActiveWindow ?: return
-        try {
-            // Jangan bertindak jika window aktif bukan milik Instagram.
-            if (root.packageName?.toString() != "com.instagram.android") return
-
-            fun hasReelsViewer(node: AccessibilityNodeInfo, depth: Int): Boolean {
-                if (depth > 24) return false
-                val id = node.viewIdResourceName.orEmpty()
-                if (id.endsWith(":id/clips_viewer_view_pager") ||
-                    id.endsWith(":id/root_clips_layout")) return true
-
-                for (i in 0 until node.childCount) {
-                    val child = node.getChild(i) ?: continue
-                    val found = try {
-                        hasReelsViewer(child, depth + 1)
-                    } finally {
-                        child.recycle()
-                    }
-                    if (found) return true
-                }
-                return false
-            }
-
-            fun clickConfirmedUnliked(node: AccessibilityNodeInfo, depth: Int): Boolean {
-                if (depth > 24) return false
-
-                val id = node.viewIdResourceName.orEmpty()
-                val isLikeButton = id.endsWith(":id/like_button")
-                val label = node.contentDescription?.toString()?.trim().orEmpty()
-
-                // Hanya label persis "Suka" yang diizinkan.
-                // Label selain itu, status selected, atau kondisi ambigu: SKIP.
-                if (isLikeButton &&
-                    label == "Suka" &&
-                    !node.isSelected &&
-                    node.isEnabled &&
-                    node.isVisibleToUser &&
-                    node.isClickable
-                ) {
-                    val clicked = node.performAction(
-                        AccessibilityNodeInfo.ACTION_CLICK
-                    )
-                    if (clicked) {
-                        likedCurrentReel = true
-                        return true
-                    }
-                    return false
-                }
-
-                for (i in 0 until node.childCount) {
-                    val child = node.getChild(i) ?: continue
-                    val clicked = try {
-                        clickConfirmedUnliked(child, depth + 1)
-                    } finally {
-                        child.recycle()
-                    }
-                    if (clicked) return true
-                }
-                return false
-            }
-
-            if (!hasReelsViewer(root, 0)) return
-            clickConfirmedUnliked(root, 0)
-
-        } catch (_: Exception) {
-            // Fail closed: jika UI tidak terbaca, jangan klik.
-        } finally {
-            root.recycle()
-        }
+        // AUTO LIKE dinonaktifkan sementara sampai status Like Instagram
+        // berhasil diverifikasi melalui Accessibility runtime.
+        // Fail-closed: tidak menjalankan ACTION_CLICK.
+        // Auto Scroll tetap dipertahankan.
+        return
     }
 
     override fun onInterrupt() {
         prefs.edit().putBoolean("running", false).apply()
         handler.removeCallbacks(engine)
         gestureRunning = false
-        likedCurrentReel = false
     }
 
     override fun onDestroy() {
