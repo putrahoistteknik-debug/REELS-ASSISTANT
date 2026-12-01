@@ -124,45 +124,61 @@ class ReelsAccessibilityService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
             event.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED) return
 
+        if (!prefs.getBoolean("capture_tree_requested", false)) return
+
         val root = rootInActiveWindow ?: return
         val output = StringBuilder()
         var visited = 0
 
         fun inspect(node: AccessibilityNodeInfo, depth: Int) {
-            if (visited >= 200 || depth > 20) return
+            if (visited >= 300 || depth > 25 || output.length >= 45000) return
             visited++
 
-            val text = node.text?.toString().orEmpty()
-            val description = node.contentDescription?.toString().orEmpty()
-            val combined = "$text $description".lowercase()
-
-            if (combined.contains("suka") ||
-                combined.contains("like") ||
-                combined.contains("hati") ||
-                combined.contains("love")) {
-                output.append(
-                    "class=${node.className}, " +
-                    "text=$text, description=$description, " +
-                    "selected=${node.isSelected}, checked=${node.isChecked}, " +
-                    "clickable=${node.isClickable}, " +
-                    "viewId=${node.viewIdResourceName}\n"
-                )
-            }
+            val indent = "  ".repeat(depth)
+            output.append(indent)
+                .append("NODE ").append(visited)
+                .append(" class=").append(node.className)
+                .append(" text=").append(node.text)
+                .append(" description=").append(node.contentDescription)
+                .append(" viewId=").append(node.viewIdResourceName)
+                .append(" clickable=").append(node.isClickable)
+                .append(" selected=").append(node.isSelected)
+                .append(" checked=").append(node.isChecked)
+                .append(" enabled=").append(node.isEnabled)
+                .append(" focusable=").append(node.isFocusable)
+                .append(" visible=").append(node.isVisibleToUser)
+                .append(" actions=").append(node.actionList.map { it.id })
+                .append("\n")
 
             for (i in 0 until node.childCount) {
+                if (visited >= 300 || output.length >= 45000) break
                 val child = node.getChild(i) ?: continue
-                inspect(child, depth + 1)
-                child.recycle()
+                try {
+                    inspect(child, depth + 1)
+                } finally {
+                    child.recycle()
+                }
             }
         }
 
         try {
+            output.append("PACKAGE: ").append(event.packageName).append("\n")
+            output.append("EVENT TYPE: ").append(event.eventType).append("\n")
             inspect(root, 0)
-            if (output.isNotEmpty()) {
-                Log.d("REELS_LIKE_DIAG", output.toString())
-            }
+
+            prefs.edit()
+                .putString(
+                    "latest_accessibility_tree",
+                    "CAPTURE TIME: " + System.currentTimeMillis() +
+                        "\nNODES: " + visited +
+                        "\n\n" + output.toString()
+                )
+                .putBoolean("capture_tree_requested", false)
+                .apply()
+
+            Log.d("REELS_LIKE_DIAG", "Accessibility tree captured: $visited nodes")
         } catch (e: Exception) {
-            Log.e("REELS_LIKE_DIAG", "Diagnostic read failed", e)
+            Log.e("REELS_LIKE_DIAG", "Tree capture failed", e)
         } finally {
             root.recycle()
         }
