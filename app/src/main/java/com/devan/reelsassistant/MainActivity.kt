@@ -1,0 +1,140 @@
+package com.devan.reelsassistant
+
+import android.app.Activity
+import android.os.Bundle
+import android.content.Intent
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.widget.*
+import android.graphics.Typeface
+
+class MainActivity : Activity() {
+
+    private val prefs by lazy {
+        getSharedPreferences("reels_settings", MODE_PRIVATE)
+    }
+
+    private lateinit var status: TextView
+    private lateinit var counter: TextView
+    private lateinit var spinner: Spinner
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(32, 35, 32, 35)
+        }
+
+        val title = TextView(this).apply {
+            text = "REELS ASSISTANT"
+            textSize = 27f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        }
+
+        val subtitle = TextView(this).apply {
+            text = "INSTAGRAM AUTO SCROLL V1.0"
+            textSize = 13f
+            gravity = Gravity.CENTER
+        }
+
+        status = TextView(this).apply {
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setPadding(0, 35, 0, 20)
+        }
+
+        val label = TextView(this).apply {
+            text = "INTERVAL SCROLL"
+            textSize = 15f
+            gravity = Gravity.CENTER
+        }
+
+        spinner = Spinner(this)
+        val intervals = listOf("5 detik", "10 detik", "15 detik", "30 detik")
+        spinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            intervals
+        )
+
+        val saved = prefs.getInt("interval", 5)
+        spinner.setSelection(
+            listOf(5, 10, 15, 30).indexOf(saved).coerceAtLeast(0)
+        )
+
+        spinner.onItemSelectedListener =
+            object : AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+                override fun onItemSelected(
+                    parent: AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long
+                ) {
+                    prefs.edit().putInt(
+                        "interval",
+                        listOf(5, 10, 15, 30)[position]
+                    ).apply()
+                }
+            }
+
+        counter = TextView(this).apply {
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setPadding(0, 25, 0, 25)
+        }
+
+        val start = Button(this).apply {
+            text = "START AUTO SCROLL"
+            setOnClickListener {
+                prefs.edit().putBoolean("running", true).apply()
+                updateUI()
+            }
+        }
+
+        val stop = Button(this).apply {
+            text = "STOP"
+            setOnClickListener {
+                prefs.edit().putBoolean("running", false).apply()
+                updateUI()
+            }
+        }
+
+        val accessibility = Button(this).apply {
+            text = "AKTIFKAN ACCESSIBILITY"
+            setOnClickListener {
+                startActivity(
+                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                )
+            }
+        }
+
+        layout.addView(title)
+        layout.addView(subtitle)
+        layout.addView(status)
+        layout.addView(label)
+        layout.addView(spinner)
+        layout.addView(counter)
+        layout.addView(start)
+        layout.addView(stop)
+        layout.addView(accessibility)
+
+        setContentView(layout)
+        updateUI()
+    }
+
+    private fun updateUI() {
+        val running = prefs.getBoolean("running", false)
+        status.text = if (running) "STATUS: STARTED" else "STATUS: STOPPED"
+        counter.text = "TOTAL SCROLL: ${prefs.getInt("count", 0)}"
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateUI()
+    }
+}

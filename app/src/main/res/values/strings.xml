@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">REELS ASSISTANT</string>
+    <string name="service_description">Menggeser Instagram Reels secara otomatis sesuai interval yang dipilih pengguna.</string>
+</resources>
