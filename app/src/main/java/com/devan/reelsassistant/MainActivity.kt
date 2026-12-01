@@ -84,7 +84,7 @@ class MainActivity : Activity() {
             }
 
         autoLikeSwitch = Switch(this).apply {
-            text = "AUTO LIKE (DIAGNOSTIK - BELUM AKTIF)"
+            text = "AUTO LIKE"
             isChecked = prefs.getBoolean("auto_like_enabled", false)
             setOnCheckedChangeListener { _, enabled ->
                 prefs.edit()
@@ -128,42 +128,6 @@ class MainActivity : Activity() {
             }
         }
 
-        val captureButton = Button(this).apply {
-            text = "MULAI CAPTURE STRUKTUR INSTAGRAM"
-            setOnClickListener {
-                prefs.edit().putBoolean("capture_tree_requested", true).apply()
-                Toast.makeText(
-                    this@MainActivity,
-                    "Capture disiapkan. Buka Instagram Reels.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-
-        val resultButton = Button(this).apply {
-            text = "LIHAT HASIL DIAGNOSTIK"
-            setOnClickListener {
-                val result = prefs.getString(
-                    "latest_accessibility_tree",
-                    "Belum ada hasil capture."
-                ) ?: "Belum ada hasil capture."
-
-                val scroll = ScrollView(this@MainActivity)
-                val content = TextView(this@MainActivity).apply {
-                    text = result
-                    textSize = 12f
-                    setPadding(24, 20, 24, 20)
-                }
-                scroll.addView(content)
-
-                android.app.AlertDialog.Builder(this@MainActivity)
-                    .setTitle("HASIL ACCESSIBILITY TREE")
-                    .setView(scroll)
-                    .setPositiveButton("TUTUP", null)
-                    .show()
-            }
-        }
-
         layout.addView(title)
         layout.addView(subtitle)
         layout.addView(status)
@@ -174,8 +138,6 @@ class MainActivity : Activity() {
         layout.addView(start)
         layout.addView(stop)
         layout.addView(accessibility)
-        layout.addView(captureButton)
-        layout.addView(resultButton)
 
         setContentView(layout)
         updateUI()

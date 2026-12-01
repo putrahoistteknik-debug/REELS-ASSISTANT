@@ -8,7 +8,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import android.util.Log
 
 class ReelsAccessibilityService : AccessibilityService() {
 
@@ -20,6 +19,7 @@ class ReelsAccessibilityService : AccessibilityService() {
 
     private var nextScrollAt = 0L
     private var gestureRunning = false
+    private var likedCurrentReel = false
 
     private val engine = object : Runnable {
         override fun run() {
@@ -94,6 +94,7 @@ class ReelsAccessibilityService : AccessibilityService() {
                 gestureDescription: GestureDescription?
             ) {
                 gestureRunning = false
+                likedCurrentReel = false
                 prefs.edit().putInt(
                     "count",
                     prefs.getInt("count", 0) + 1
@@ -120,65 +121,76 @@ class ReelsAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.packageName?.toString() != "com.instagram.android") return
-
-        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
-            event.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED) return
-
-        if (!prefs.getBoolean("capture_tree_requested", false)) return
+        if (!prefs.getBoolean("running", false)) return
+        if (!prefs.getBoolean("auto_like_enabled", false)) return
+        if (likedCurrentReel) return
 
         val root = rootInActiveWindow ?: return
-        val output = StringBuilder()
-        var visited = 0
-
-        fun inspect(node: AccessibilityNodeInfo, depth: Int) {
-            if (visited >= 300 || depth > 25 || output.length >= 45000) return
-            visited++
-
-            val indent = "  ".repeat(depth)
-            output.append(indent)
-                .append("NODE ").append(visited)
-                .append(" class=").append(node.className)
-                .append(" text=").append(node.text)
-                .append(" description=").append(node.contentDescription)
-                .append(" viewId=").append(node.viewIdResourceName)
-                .append(" clickable=").append(node.isClickable)
-                .append(" selected=").append(node.isSelected)
-                .append(" checked=").append(node.isChecked)
-                .append(" enabled=").append(node.isEnabled)
-                .append(" focusable=").append(node.isFocusable)
-                .append(" visible=").append(node.isVisibleToUser)
-                .append(" actions=").append(node.actionList.map { it.id })
-                .append("\n")
-
-            for (i in 0 until node.childCount) {
-                if (visited >= 300 || output.length >= 45000) break
-                val child = node.getChild(i) ?: continue
-                try {
-                    inspect(child, depth + 1)
-                } finally {
-                    child.recycle()
-                }
-            }
-        }
-
         try {
-            output.append("PACKAGE: ").append(event.packageName).append("\n")
-            output.append("EVENT TYPE: ").append(event.eventType).append("\n")
-            inspect(root, 0)
+            // Jangan bertindak jika window aktif bukan milik Instagram.
+            if (root.packageName?.toString() != "com.instagram.android") return
 
-            prefs.edit()
-                .putString(
-                    "latest_accessibility_tree",
-                    "CAPTURE TIME: " + System.currentTimeMillis() +
-                        "\nNODES: " + visited +
-                        "\n\n" + output.toString()
-                )
-                .putBoolean("capture_tree_requested", false)
-                .apply()
+            fun hasReelsViewer(node: AccessibilityNodeInfo, depth: Int): Boolean {
+                if (depth > 24) return false
+                val id = node.viewIdResourceName.orEmpty()
+                if (id.endsWith(":id/clips_viewer_view_pager") ||
+                    id.endsWith(":id/root_clips_layout")) return true
 
-            Log.d("REELS_LIKE_DIAG", "Accessibility tree captured: $visited nodes")
-        } catch (e: Exception) {
-            Log.e("REELS_LIKE_DIAG", "Tree capture failed", e)
+                for (i in 0 until node.childCount) {
+                    val child = node.getChild(i) ?: continue
+                    val found = try {
+                        hasReelsViewer(child, depth + 1)
+                    } finally {
+                        child.recycle()
+                    }
+                    if (found) return true
+                }
+                return false
+            }
+
+            fun clickConfirmedUnliked(node: AccessibilityNodeInfo, depth: Int): Boolean {
+                if (depth > 24) return false
+
+                val id = node.viewIdResourceName.orEmpty()
+                val isLikeButton = id.endsWith(":id/like_button")
+                val label = node.contentDescription?.toString()?.trim().orEmpty()
+
+                // Hanya label persis "Suka" yang diizinkan.
+                // Label selain itu, status selected, atau kondisi ambigu: SKIP.
+                if (isLikeButton &&
+                    label == "Suka" &&
+                    !node.isSelected &&
+                    node.isEnabled &&
+                    node.isVisibleToUser &&
+                    node.isClickable
+                ) {
+                    val clicked = node.performAction(
+                        AccessibilityNodeInfo.ACTION_CLICK
+                    )
+                    if (clicked) {
+                        likedCurrentReel = true
+                        return true
+                    }
+                    return false
+                }
+
+                for (i in 0 until node.childCount) {
+                    val child = node.getChild(i) ?: continue
+                    val clicked = try {
+                        clickConfirmedUnliked(child, depth + 1)
+                    } finally {
+                        child.recycle()
+                    }
+                    if (clicked) return true
+                }
+                return false
+            }
+
+            if (!hasReelsViewer(root, 0)) return
+            clickConfirmedUnliked(root, 0)
+
+        } catch (_: Exception) {
+            // Fail closed: jika UI tidak terbaca, jangan klik.
         } finally {
             root.recycle()
         }
@@ -188,6 +200,7 @@ class ReelsAccessibilityService : AccessibilityService() {
         prefs.edit().putBoolean("running", false).apply()
         handler.removeCallbacks(engine)
         gestureRunning = false
+        likedCurrentReel = false
     }
 
     override fun onDestroy() {
