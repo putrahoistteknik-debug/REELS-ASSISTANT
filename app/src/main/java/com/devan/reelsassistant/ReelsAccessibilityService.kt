@@ -7,6 +7,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.util.Log
 
 class ReelsAccessibilityService : AccessibilityService() {
 
@@ -116,7 +118,55 @@ class ReelsAccessibilityService : AccessibilityService() {
         handler.post(engine)
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.packageName?.toString() != "com.instagram.android") return
+
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+            event.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED) return
+
+        val root = rootInActiveWindow ?: return
+        val output = StringBuilder()
+        var visited = 0
+
+        fun inspect(node: AccessibilityNodeInfo, depth: Int) {
+            if (visited >= 200 || depth > 20) return
+            visited++
+
+            val text = node.text?.toString().orEmpty()
+            val description = node.contentDescription?.toString().orEmpty()
+            val combined = "$text $description".lowercase()
+
+            if (combined.contains("suka") ||
+                combined.contains("like") ||
+                combined.contains("hati") ||
+                combined.contains("love")) {
+                output.append(
+                    "class=${node.className}, " +
+                    "text=$text, description=$description, " +
+                    "selected=${node.isSelected}, checked=${node.isChecked}, " +
+                    "clickable=${node.isClickable}, " +
+                    "viewId=${node.viewIdResourceName}\n"
+                )
+            }
+
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                inspect(child, depth + 1)
+                child.recycle()
+            }
+        }
+
+        try {
+            inspect(root, 0)
+            if (output.isNotEmpty()) {
+                Log.d("REELS_LIKE_DIAG", output.toString())
+            }
+        } catch (e: Exception) {
+            Log.e("REELS_LIKE_DIAG", "Diagnostic read failed", e)
+        } finally {
+            root.recycle()
+        }
+    }
 
     override fun onInterrupt() {
         prefs.edit().putBoolean("running", false).apply()

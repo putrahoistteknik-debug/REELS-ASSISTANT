@@ -18,6 +18,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var counter: TextView
     private lateinit var spinner: Spinner
+    private lateinit var autoLikeSwitch: Switch
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,6 +83,16 @@ class MainActivity : Activity() {
                 }
             }
 
+        autoLikeSwitch = Switch(this).apply {
+            text = "AUTO LIKE (DIAGNOSTIK - BELUM AKTIF)"
+            isChecked = prefs.getBoolean("auto_like_enabled", false)
+            setOnCheckedChangeListener { _, enabled ->
+                prefs.edit()
+                    .putBoolean("auto_like_enabled", enabled)
+                    .apply()
+            }
+        }
+
         counter = TextView(this).apply {
             textSize = 18f
             gravity = Gravity.CENTER
@@ -99,7 +110,11 @@ class MainActivity : Activity() {
         val stop = Button(this).apply {
             text = "STOP"
             setOnClickListener {
-                prefs.edit().putBoolean("running", false).apply()
+                prefs.edit()
+                    .putBoolean("running", false)
+                    .putBoolean("auto_like_enabled", false)
+                    .apply()
+                autoLikeSwitch.isChecked = false
                 updateUI()
             }
         }
@@ -118,6 +133,7 @@ class MainActivity : Activity() {
         layout.addView(status)
         layout.addView(label)
         layout.addView(spinner)
+        layout.addView(autoLikeSwitch)
         layout.addView(counter)
         layout.addView(start)
         layout.addView(stop)
